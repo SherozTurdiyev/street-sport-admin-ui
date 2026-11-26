@@ -179,6 +179,44 @@ describe('Bron kartochkasidagi to`lovlar', () => {
     });
   });
 
+  it('qaytarish to`langandan ko`p bo`lsa yuborilmaydi', async () => {
+    server.use(...baseHandlers());
+    renderApp(<AppRouter />, { route: '/bookings?booking=b-1' });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Qaytarish' }),
+    );
+    const oyna = within(await oxirgiOyna());
+    const summa = oyna.getByLabelText('Summa');
+    await userEvent.clear(summa);
+    await userEvent.type(summa, '90000');
+    await userEvent.type(oyna.getByLabelText('Sabab'), 'Kech boshlandi');
+    await userEvent.click(oyna.getByRole('button', { name: 'Qaytarish' }));
+
+    // Bronda 80 000 to'langan.
+    expect(
+      await oyna.findByText(/Ko‘pi bilan 80 000/),
+    ).toBeInTheDocument();
+    expect(yuborilgan).toHaveLength(0);
+  });
+
+  it('sabab 3 belgidan qisqa bo`lsa yuborilmaydi', async () => {
+    server.use(...baseHandlers());
+    renderApp(<AppRouter />, { route: '/bookings?booking=b-1' });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Qaytarish' }),
+    );
+    const oyna = within(await oxirgiOyna());
+    await userEvent.type(oyna.getByLabelText('Sabab'), 'ok');
+    await userEvent.click(oyna.getByRole('button', { name: 'Qaytarish' }));
+
+    expect(
+      await oyna.findByText('Sabab kamida 3 belgi bo‘lsin'),
+    ).toBeInTheDocument();
+    expect(yuborilgan).toHaveLength(0);
+  });
+
   it('administratorda qaytarish tugmasi YO`Q', async () => {
     // `payment.refund` administratorga berilmagan — qaytarish
     // suiiste'molning eng oson yo'li.

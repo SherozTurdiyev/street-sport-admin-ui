@@ -12,7 +12,8 @@ import type { SportType } from '@/features/venues/enums';
 export type Booking = {
   id: string;
   venueId: string;
-  customerId: string;
+  /** Anonim bronda `null`. */
+  customerId: string | null;
   seriesId: string | null;
   startsAt: string;
   endsAt: string;
@@ -20,8 +21,12 @@ export type Booking = {
   priceTotal: string;
   discount: string;
   status: BookingStatus;
-  source: 'PANEL' | 'PUBLIC' | 'IMPORT';
+  /** Backenddagi `BookingSource` enum'i bilan bir xil. */
+  source: 'PANEL' | 'WEB' | 'MOBILE' | 'TELEGRAM';
+  /** `KOD` yoki `KOD: izoh` — ko'rsatish uchun `cancelReasonText`. */
   cancelReason: string | null;
+  /** Operator izohi. */
+  note: string | null;
   /** Sof to'langan: qaytarilgani ayirilgan. Satr (BR-13). */
   paidAmount: string;
   /** `priceTotal − discount − paidAmount`. Nolga tushsa to'liq to'langan. */
@@ -55,6 +60,31 @@ export const CANCEL_REASON_LABELS = {
 } as const;
 
 export type CancelReason = keyof typeof CANCEL_REASON_LABELS;
+
+/**
+ * Bu sabablar izohsiz ma'nosiz — backenddagi `REASONS_REQUIRING_COMMENT`
+ * bilan bir xil. Forma ham shu yerdan o'qiydi, aks holda foydalanuvchi
+ * xatoni faqat yuborgandan keyin ko'rardi.
+ */
+export const REASONS_REQUIRING_COMMENT: ReadonlySet<CancelReason> = new Set([
+  'OTHER',
+]);
+
+/**
+ * Backend sababni `KOD: izoh` ko'rinishida saqlaydi (`WEATHER: Kuchli
+ * yomg'ir`). Ekranda kod emas, o'zbekcha nomi chiqishi kerak.
+ * Noma'lum kod o'zgarishsiz qoladi — bo'sh joydan ko'ra xom matn yaxshi.
+ */
+export function cancelReasonText(raw: string): string {
+  const ajratgich = raw.indexOf(':');
+  const kod = (ajratgich === -1 ? raw : raw.slice(0, ajratgich)).trim();
+  const izoh = ajratgich === -1 ? '' : raw.slice(ajratgich + 1).trim();
+  const nom =
+    kod in CANCEL_REASON_LABELS
+      ? CANCEL_REASON_LABELS[kod as CancelReason]
+      : kod;
+  return izoh === '' ? nom : `${nom}: ${izoh}`;
+}
 
 /**
  * Ro'yxat elementi bron obyektidan ikkita bog'lanishga boy: stadion va

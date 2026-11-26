@@ -3,6 +3,7 @@ import { Alert, App, Form, Input, Modal, Select, Typography } from 'antd';
 import { errorMessage } from '@/shared/api/error-handler';
 import {
   CANCEL_REASON_LABELS,
+  REASONS_REQUIRING_COMMENT,
   type BookingCard,
   type CancelReason,
 } from './api';
@@ -32,6 +33,9 @@ export function CancelBookingModal({
   const [form] = Form.useForm<Values>();
   const [xato, setXato] = useState<string | null>(null);
   const cancel = useCancelBooking(booking.id);
+  const sabab = Form.useWatch('reason', form);
+  // "Boshqa" sababi izohsiz ma'nosiz — backend ham rad etadi.
+  const izohShart = sabab !== undefined && REASONS_REQUIRING_COMMENT.has(sabab);
 
   async function onFinish(values: Values): Promise<void> {
     setXato(null);
@@ -75,8 +79,20 @@ export function CancelBookingModal({
         >
           <Select options={OPTIONS} placeholder="Tanlang" />
         </Form.Item>
-        <Form.Item name="comment" label="Izoh">
-          <Input />
+        <Form.Item
+          name="comment"
+          label="Izoh"
+          rules={[
+            {
+              required: izohShart,
+              whitespace: true,
+              message: 'Bu sabab uchun izoh yozing',
+            },
+            // Backend izohni kamida 3 belgi qabul qiladi.
+            { min: 3, message: 'Izoh kamida 3 belgi bo‘lsin' },
+          ]}
+        >
+          <Input maxLength={300} />
         </Form.Item>
       </Form>
     </Modal>

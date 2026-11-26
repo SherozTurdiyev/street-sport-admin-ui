@@ -18,7 +18,11 @@ import { formatMoney } from '@/shared/format/money';
 import { formatDateTime, formatTime } from '@/shared/format/time';
 import { displayPhone } from '@/shared/format/phone';
 import { PaymentsPanel } from '@/features/payments/PaymentsPanel';
-import { BOOKING_STATUS_VIEW, type BookingCard } from './api';
+import {
+  BOOKING_STATUS_VIEW,
+  cancelReasonText,
+  type BookingCard,
+} from './api';
 import { useBookingCard, useSetBookingResult } from './hooks';
 import { CancelBookingModal } from './CancelBookingModal';
 import { MoveBookingModal } from './MoveBookingModal';
@@ -157,8 +161,11 @@ export function BookingDrawer({
             </Descriptions.Item>
             {data.cancelReason !== null && (
               <Descriptions.Item label="Bekor qilish sababi">
-                {data.cancelReason}
+                {cancelReasonText(data.cancelReason)}
               </Descriptions.Item>
+            )}
+            {data.note !== null && (
+              <Descriptions.Item label="Izoh">{data.note}</Descriptions.Item>
             )}
             {data.seriesId !== null && (
               <Descriptions.Item label="Seriya">

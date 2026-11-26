@@ -88,6 +88,21 @@ export function useBookingCard(id: string | null) {
 }
 
 /**
+ * Bron boshqa bo'limlarda ham ko'rinadi va ularning keshi ham eskiradi:
+ *
+ * - `payments` — ko'chirishda narx o'zgaradi, kartochkadagi qarz esa
+ *   to'lovlar javobidan olinadi. Ilgari ko'chirilgan bronning qarzi
+ *   eski narx bilan qolib ketardi;
+ * - `customers` — mijoz kartochkasidagi bronlar tarixi va statistika;
+ * - `series` — seriya kartochkasidagi uchrashuv holatlari.
+ *
+ * Kalitlar shu yerda MATN bilan yozilgan: ularning hook fayllari bu
+ * faylni import qiladi va teskari import aylanma bog'liqlik hosil
+ * qilardi.
+ */
+const RELATED_KEYS = [['payments'], ['customers'], ['series']] as const;
+
+/**
  * Har bir o'zgartirish butun `bookings` shoxini bekor qiladi: bitta bron
  * kalendarda ham, ro'yxatda ham, bugungi panelda ham ko'rinadi va
  * ularning qaysi biri ochiq turganini hook bilmaydi.
@@ -98,8 +113,14 @@ function useBookingAction<TInput, TOutput>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: action,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: bookingKeys.all }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: bookingKeys.all }),
+        ...RELATED_KEYS.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ]);
+    },
   });
 }
 

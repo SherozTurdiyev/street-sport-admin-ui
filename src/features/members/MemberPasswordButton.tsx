@@ -1,26 +1,10 @@
 import { useState } from 'react';
 import { Alert, Button, Modal, Typography } from 'antd';
 import { errorMessage } from '@/shared/api/error-handler';
-import { useAuth } from '@/features/auth/hooks';
-import type { Member, MemberRole } from './api';
+import { useAuth, useCan } from '@/features/auth/hooks';
+import type { Member } from './api';
 import { useResetMemberPassword } from './hooks';
-
-/** Kim kimning parolini UI da tiklay oladi — backend bilan bir xil. */
-const RESETABLE: Partial<Record<MemberRole, readonly MemberRole[]>> = {
-  DIRECTOR: ['MANAGER', 'VENUE_ADMIN'],
-  MANAGER: ['VENUE_ADMIN'],
-};
-
-export function canResetMemberPassword(
-  actorRole: MemberRole | 'SUPER_ADMIN',
-  targetRole: MemberRole,
-  actorUserId: string,
-  targetUserId: string,
-): boolean {
-  if (actorUserId === targetUserId) return false;
-  if (actorRole === 'SUPER_ADMIN') return false;
-  return RESETABLE[actorRole]?.includes(targetRole) ?? false;
-}
+import { canResetMemberPassword } from './member-password';
 
 /**
  * Xodim parolini tiklash. Platformadagi `DirectorPasswordButton` bilan
@@ -28,6 +12,7 @@ export function canResetMemberPassword(
  */
 export function MemberPasswordButton({ member }: { member: Member }) {
   const { me } = useAuth();
+  const can = useCan();
   const [tasdiq, setTasdiq] = useState(false);
   const [parol, setParol] = useState<string | null>(null);
   const [xato, setXato] = useState<string | null>(null);
@@ -35,6 +20,9 @@ export function MemberPasswordButton({ member }: { member: Member }) {
 
   if (
     me === null ||
+    // Endpoint `member.admin.manage` ni talab qiladi — ruxsatsiz
+    // xodimga ishlamaydigan tugma ko'rsatilmaydi.
+    !can('member.admin.manage') ||
     !canResetMemberPassword(me.role, member.role, me.userId, member.userId)
   ) {
     return null;

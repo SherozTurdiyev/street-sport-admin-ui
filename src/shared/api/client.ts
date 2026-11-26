@@ -78,6 +78,40 @@ const NO_RETRY = ['/auth/login', '/auth/refresh'];
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
 
+/**
+ * Fayl so'rovida (`responseType: 'blob'`) server XATOSI ham Blob bo'lib
+ * keladi va `toApiError` undan `code`/`message` ni o'qiy olmaydi —
+ * foydalanuvchi har doim "Kutilmagan xatolik" ko'rardi, hatto sabab
+ * "ruxsat yo'q" yoki "obuna tugagan" bo'lsa ham. 402 banneri ham
+ * umumiy matn bilan chiqardi.
+ *
+ * Shu sababli JSON xato Blob'dan matnga o'girilib, odatdagi shaklga
+ * qaytariladi. JSON bo'lmasa (masalan proksi HTML sahifasi) o'zgarishsiz
+ * qoladi.
+ */
+/** `Blob.text()` hamma muhitda yo'q (jsdom) — zaxira `FileReader`. */
+function blobText(blob: Blob): Promise<string> {
+  if (typeof blob.text === 'function') return blob.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+}
+
+async function unwrapBlobError(error: unknown): Promise<unknown> {
+  const e = error as { response?: { data?: unknown } };
+  const data = e.response?.data;
+  if (!(data instanceof Blob) || !data.type.includes('json')) return error;
+  try {
+    e.response!.data = JSON.parse(await blobText(data)) as unknown;
+  } catch {
+    // Buzilgan tana — umumiy xabar bilan davom etiladi.
+  }
+  return error;
+}
+
 api.interceptors.response.use(
   (response) => {
     // `GET` obuna tugaganda ham ishlaydi (faqat o'qish rejimi), shuning
@@ -117,7 +151,7 @@ api.interceptors.response.use(
       }
     }
 
-    const apiError = toApiError(error);
+    const apiError = toApiError(await unwrapBlobError(error));
     if (apiError.status === 402) markSubscriptionExpired(apiError.message);
 
     return Promise.reject(apiError);

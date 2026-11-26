@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canResetMemberPassword } from './MemberPasswordButton';
+import { canResetMemberPassword } from './member-password';
 
 describe('canResetMemberPassword', () => {
   it('direktor menejer va administratorni tiklay oladi', () => {

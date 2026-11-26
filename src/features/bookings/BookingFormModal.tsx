@@ -84,7 +84,16 @@ function Form_({
   const { message } = App.useApp();
   const [form] = Form.useForm<Values>();
   const [xato, setXato] = useState<string | null>(null);
-  const [topilgan, setTopilgan] = useState<Customer | null>(null);
+  /*
+   * Topilgan mijoz QAYSI raqam uchun topilgani bilan birga saqlanadi.
+   * Ilgari faqat mijozning o'zi saqlanardi: operator raqamni
+   * o'zgartirib, maydondan chiqmasdan Enter bossa, bron avvalgi
+   * raqamning egasiga yozilib ketardi.
+   */
+  const [topilma, setTopilma] = useState<{
+    phone: string;
+    customer: Customer;
+  } | null>(null);
   const [ismSoraladi, setIsmSoraladi] = useState(false);
   const lookup = useCustomerLookup();
   const create = useCreateBooking();
@@ -118,13 +127,23 @@ function Form_({
   const qarz = jami === null ? null : ayir(jami, chegirma);
   const tolovMumkin = can('payment.accept') && qarz !== null;
 
+  const joriyTelefon = (
+    Form.useWatch('phone', form) as string | undefined
+  )?.trim();
+  const topilgan =
+    topilma !== null && topilma.phone === joriyTelefon
+      ? topilma.customer
+      : null;
+
   async function qidir(): Promise<void> {
     const phone = (form.getFieldValue('phone') as string | undefined)?.trim();
     if (!phone) return;
     setXato(null);
     try {
       const natija = await lookup.mutateAsync({ phone });
-      setTopilgan(natija.customer);
+      setTopilma(
+        natija.customer === null ? null : { phone, customer: natija.customer },
+      );
       // Raqam topilmadi: mijozni yaratish uchun ism kerak.
       setIsmSoraladi(natija.customer === null);
     } catch (e) {
@@ -140,7 +159,7 @@ function Form_({
     try {
       if (phone) {
         const mijoz =
-          topilgan ??
+          (topilma?.phone === phone ? topilma.customer : null) ??
           (await lookup.mutateAsync({ phone, fullName: values.fullName }))
             .customer;
         if (!mijoz) {
@@ -257,7 +276,7 @@ function Form_({
         )}
 
         <Form.Item name="note" label="Izoh">
-          <Input />
+          <Input maxLength={500} />
         </Form.Item>
 
         {tolovMumkin && (
@@ -324,7 +343,25 @@ function Form_({
             </Form.Item>
 
             {chegirmaBor && (
-              <Form.Item name="discount" label="Chegirma">
+              <Form.Item
+                name="discount"
+                label="Chegirma"
+                rules={[
+                  {
+                    // Backend ham rad etadi (`BOOKING_DISCOUNT_EXCEEDS_PRICE`),
+                    // lekin xato yuborishdan OLDIN maydon yonida ko'rinsin.
+                    validator: (_q, qiymat: string | undefined) =>
+                      qiymat === undefined ||
+                      qiymat === '' ||
+                      jami === null ||
+                      BigInt(qiymat) <= BigInt(jami)
+                        ? Promise.resolve()
+                        : Promise.reject(
+                            new Error('Chegirma bron summasidan katta'),
+                          ),
+                  },
+                ]}
+              >
                 <MoneyInput
                   onChange={() => {
                     void form
