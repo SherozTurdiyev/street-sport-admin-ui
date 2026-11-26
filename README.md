@@ -17,6 +17,14 @@ Sahifa `http://localhost:5173` da ochiladi. **Port qotirilgan** —
 backenddagi `CORS_ORIGINS` da aynan shu port bor. Vite boshqa portga
 o'tsa cookie yuborilmaydi va login jimgina ishlamay qoladi.
 
+5173 ni boshqa loyiha band qilgan bo'lsa, `vite.config.ts` ni
+o'zgartirmang — portni buyruqda bering va o'sha portni backend
+`.env` dagi `CORS_ORIGINS` ga qo'shing:
+
+```bash
+npx vite --port 5174
+```
+
 | Buyruq               | Vazifasi                      |
 | -------------------- | ----------------------------- |
 | `npm run dev`        | Ishlab chiqish serveri        |
@@ -122,6 +130,15 @@ Ko'pchilik testlar butun ilovani (`AppRouter`) ko'taradi. Bu sekinroq,
 lekin marshrut, ruxsat va kesh bilan birga tekshiradi. To'liq zanjir —
 `src/test/scenario.test.tsx`.
 
+**Windows: disk harfi katta bo'lsin.** Git Bash `d:\...` beradi va
+Vitest setup faylini ikki marta yuklab, deyarli hamma to'plam
+"Vitest failed to find the runner" bilan yiqiladi. PowerShell yoki
+`cd D:\...` dan ishga tushiring.
+
+**Fayl so'rovidagi xato.** `responseType: 'blob'` da server xatosi ham
+Blob bo'lib keladi; `client.ts` uni JSON ga qaytaradi, shuning uchun CSV
+yuklashda ham backend matni ("ruxsat yo'q", "obuna tugagan") ko'rinadi.
+
 ## Platforma paneli
 
 `SUPER_ADMIN` uchun alohida bo'lim: tashkilotlar ro'yxati, yangi
@@ -179,6 +196,18 @@ va DOM siz sinaladi.
 frontendda takrorlansa ikki xil raqam chiqish xavfi bor. Bron
 yaratilgandan keyin kartochkada ko'rinadi.
 
+**Bron amali boshqa keshlarni ham yangilaydi**: to'lovlar (ko'chirishda
+narx va qarz o'zgaradi), mijoz kartochkasi va seriya. Kalitlar
+`bookings/hooks.ts` da matn bilan yozilgan — import aylanmasin.
+
+**Ko'chirishda davomiylik slot qadamida** (30 daqiqalik stadionda
+30/60/90…). Butun soatga yaxlitlanmaydi — 1,5 soatlik bron ko'chirilganda
+qisqarib qolmaydi.
+
+**Bekor qilish sababi** bazada `KOD: izoh` bo'lib saqlanadi; ekranda
+`cancelReasonText()` orqali nomi bilan chiqadi. "Boshqa" sababi izohsiz
+yuborilmaydi.
+
 ## Kassa: to'lov va smena
 
 **To'lov bron kartochkasida.** Yon panelda balans (to'langan / qarz /
@@ -200,6 +229,16 @@ qilmaydi: aks holda kassir raqamni tizimga moslab yozardi.
 
 Naqd to'lov ochiq smenani talab qiladi (server `SHIFT_REQUIRED`
 qaytaradi). Smena yo'q bo'lganda kartochka buni oldindan aytadi.
+
+**Birovning smenasi.** "Smenani yopish" tugmasi faqat smena egasiga
+chiziladi. Kassir yopmasdan ketsa stadion qulflanadi — `shift.close.others`
+bor xodim (direktor, menejer) "Kassir o'rniga yopish" tugmasini ko'radi.
+Kechadan beri ochiq smena kartochkada ogohlantirish bilan belgilanadi.
+
+**Qaytarish chegarasi.** Summa bron bo'yicha to'langandan oshmaydi.
+Aniq to'lov tanlansa — o'sha to'lovdan hali qaytarilmagan qismdan; usul
+ham o'sha to'lovnikiga o'rnatiladi. Backend ikkala chegarani ham
+tekshiradi, forma esa xatoni yuborishdan oldin ko'rsatadi.
 
 ## Hisobotlar
 
@@ -265,6 +304,53 @@ o'nta xabar ochiladi.
 - **Kassa farqi chegarasi** tashkilot sahifasida. U faqat
   bildirishnomaga ta'sir qiladi: farqning o'zi smena hisobotida
   baribir ko'rinadi.
+
+## CI/CD
+
+`.github/workflows/ci-cd.yml` — GitHub Actions.
+
+| Hodisa | Nima bo'ladi |
+| --- | --- |
+| Pull request, har qanday push | `lint` → `test` → `build` |
+| `main` ga push (yoki qo'lda) | yuqoridagi + serverga joylashtirish |
+
+**Joylashtirish.** CI da TEKSHIRILGAN `dist` SSH (rsync) orqali
+`$DEPLOY_PATH/releases/<commit>` ga yuklanadi, keyin `dist` symlink
+atomar almashtiriladi (`mv -T`) — foydalanuvchi hech qachon yarim
+yuklangan sahifani ko'rmaydi. Oxirgi 5 ta reliz saqlanadi. Birinchi
+joylashtirishda serverda qurilgan eski `dist` papkasi
+`releases/qolda-<sana>` ga ko'chiriladi. Oxirida `APP_URL` berilgan
+bo'lsa, bosh sahifa va bitta asset `curl` bilan tekshiriladi.
+
+GitHub → **Settings → Environments → `production`** da:
+
+| Turi | Nomi | Qiymat |
+| --- | --- | --- |
+| Secret | `DEPLOY_HOST` | Server IP yoki domeni |
+| Secret | `DEPLOY_USER` | `stadion` (DEPLOY.md dagi foydalanuvchi) |
+| Secret | `DEPLOY_SSH_KEY` | Faqat shu ish uchun yaratilgan **xususiy** kalit |
+| Secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -H <server>` natijasi |
+| Secret | `DEPLOY_PORT` | ixtiyoriy, standart `22` |
+| Variable | `DEPLOY_PATH` | ixtiyoriy, standart `/opt/stadion/street-sport-admin-ui` |
+| Variable | `APP_URL` | ixtiyoriy, masalan `https://app.example.uz` — tekshiruv uchun |
+| Variable (repo) | `VITE_API_URL` | ixtiyoriy — `.env.production` ni almashtiradi |
+
+Kalit yaratish (lokal mashinada):
+
+```bash
+ssh-keygen -t ed25519 -C "github-deploy" -f deploy_key -N ""
+# deploy_key.pub ni serverdagi ~stadion/.ssh/authorized_keys ga qo'shing,
+# deploy_key (xususiy) ni DEPLOY_SSH_KEY sirisiga qo'ying.
+ssh-keyscan -H <server> > known_hosts   # → DEPLOY_KNOWN_HOSTS
+```
+
+Xost kaliti ATAYLAB tekshiriladi (`StrictHostKeyChecking=no` emas):
+aks holda soxta server build'ni qabul qilib olardi. Environment'ga
+"Required reviewers" qo'yilsa, har joylashtirish qo'lda tasdiqlanadi.
+
+**Orqaga qaytish** — serverda symlinkni oldingi relizga qaytarish
+(backend `DEPLOY.md`, "Yangilash" bo'limi) yoki `main` da `git revert`
+qilib push qilish.
 
 ## Hozircha yo'q
 
