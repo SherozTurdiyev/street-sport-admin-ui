@@ -56,8 +56,13 @@ export default defineConfig({
      * to'ldirish va ikki ro'yxatdan tanlash bor. To'liq yugurishda,
      * fayllar CPU uchun raqobatlashganda, chegaraga tegib ketardi.
      * Bu kutish muddati, tekshiruv emas: tasdiqlar o'zgarmadi.
+     *
+     * 15 → 60 soniya (2026-11): to'lov testlari alohida ishlaganda ham
+     * 14,9 soniya olardi va sekinroq mashinada chegaraga tegib, 17 ta
+     * soxta yiqilish berardi. To'liq ssenariy testlari esa Linux
+     * konteynerida (CI ga yaqin muhit) 30–31 soniya oladi.
      */
-    testTimeout: 15_000,
+    testTimeout: 60_000,
     /*
      * Parallel fayllar soni cheklangan. Bu testlar butun ilovani
      * ko'taradi va antd uslublarini hisoblaydi — ya'ni ular protsessorga

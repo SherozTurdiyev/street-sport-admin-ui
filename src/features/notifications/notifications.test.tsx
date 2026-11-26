@@ -92,7 +92,11 @@ describe('Bildirishnomalar qo`ng`irog`i', () => {
 
     await userEvent.click(await qongiroq());
 
-    expect(await screen.findByText('Kassada farq chiqdi')).toBeVisible();
+    // Ro'yxat animatsiya bilan ochiladi: birinchi kadrlarda `opacity: 0`.
+    // Element DOM da paydo bo'lishi bilan ko'rinadigan bo'lishi orasida
+    // poyga bor edi va test tasodifan yiqilardi.
+    const birinchi = await screen.findByText('Kassada farq chiqdi');
+    await waitFor(() => expect(birinchi).toBeVisible());
     expect(screen.getByText('Doimiy mijoz jadvali tugayapti')).toBeVisible();
   });
 
@@ -150,7 +154,9 @@ describe('Bildirishnomalar qo`ng`irog`i', () => {
     expect(tugma).toHaveAccessibleName(/Bildirishnoma yo/);
 
     await userEvent.click(tugma);
-    expect(await screen.findByText('Hozircha xabar yo‘q')).toBeVisible();
+    // Ro'yxat animatsiya bilan ochiladi — yuqoridagi test bilan bir xil.
+    const bosh = await screen.findByText('Hozircha xabar yo‘q');
+    await waitFor(() => expect(bosh).toBeVisible());
   });
 
   it('tashkilotsiz foydalanuvchi uchun so`rov umuman ketmaydi', async () => {

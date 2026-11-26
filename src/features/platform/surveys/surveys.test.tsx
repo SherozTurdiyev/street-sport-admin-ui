@@ -218,7 +218,7 @@ describe('So‘rovnoma formasi', () => {
     // antd `TextArea` ga harfma-harf yozish sekin: alohida ~14 s
     // (o'lchangan). 15 s chegarada yuklama ozgina oshsa uziladi va
     // tugamagan `user.type` keyingi testni ham qotiradi.
-  }, 30_000);
+  });
 
   it('tanlov savolida bo‘sh variant bo‘lsa yubormaydi', async () => {
     let yuborildi = false;
@@ -242,7 +242,7 @@ describe('So‘rovnoma formasi', () => {
     // antd `TextArea` ga harfma-harf yozish sekin: alohida ~14 s
     // (o'lchangan). 15 s chegarada yuklama ozgina oshsa uziladi va
     // tugamagan `user.type` keyingi testni ham qotiradi.
-  }, 30_000);
+  });
 
   it('↑ tugmasi savollar tartibini almashtiradi', async () => {
     let tana: { questions: { text: string }[] } | null = null;
