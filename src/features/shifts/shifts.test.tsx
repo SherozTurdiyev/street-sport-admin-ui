@@ -156,6 +156,55 @@ describe('Joriy smena', () => {
   });
 });
 
+describe('Birovning smenasi', () => {
+  /** Administrator ochgan, kechadan beri yopilmagan smena. */
+  const BIROVNIKI = {
+    ...OCHIQ,
+    userId: 'u-9',
+    userName: 'Kassir Karimov',
+    openedAt: '2020-01-01T04:00:00.000Z',
+  };
+
+  it('boshqaruvchi kassir o`rniga yopa oladi va ogohlantiriladi', async () => {
+    server.use(...baseHandlers(DIRECTOR_ME, BIROVNIKI));
+    renderApp(<AppRouter />, { route: '/shifts' });
+
+    expect(
+      await screen.findByText('Smena kechadan beri yopilmagan'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Kassir o‘rniga yopish' }),
+    );
+    const oyna = within(await oxirgiOyna());
+    expect(
+      oyna.getByText('Bu Kassir Karimovning smenasi'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      oyna.getByRole('button', { name: 'Yopish va yakunlash' }),
+    );
+    await screen.findByText(/Smena yopildi/);
+    expect(yuborilgan.at(-1)).toMatchObject({ url: 'close' });
+  });
+
+  it('`shift.close.others` siz xodimda yopish tugmasi yo`q', async () => {
+    server.use(
+      ...baseHandlers(
+        { ...ADMIN_ME, permissions: ['shift.manage', 'shift.own.view'] },
+        BIROVNIKI,
+      ),
+    );
+    renderApp(<AppRouter />, { route: '/shifts' });
+
+    expect(await screen.findByText('Kassir Karimov')).toBeInTheDocument();
+    // Ilgari tugma chizilardi va bosilganda SHIFT_NOT_OWNER qaytardi.
+    expect(
+      screen.queryByRole('button', { name: /yopish/i }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('Smenalar tarixi', () => {
   it('farq ustuni bilan chiziladi', async () => {
     server.use(...baseHandlers());

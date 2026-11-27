@@ -1,0 +1,145 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Qo'lda qayta joylashtirish (masalan sir almashtirilgandan keyin).
+  workflow_dispatch:
+
+# Bitta branch'dagi eski CI yugurishi yangisi kelganda to'xtatiladi.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Vite 8 Node `^20.19.0 || >=22.12.0` talab qiladi.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      # `tools/role-comparison.test.ts` ham shu yerda: TZ 4.4 qoidasi
+      # (rol bo'yicha qaror yo'q) CI da majburlanadi.
+      - run: npm test
+
+      # `npm run build` = `tsc -b && vite build`. Production rejimida
+      # `.env.production` o'qiladi. Repo o'zgaruvchisi `VITE_API_URL`
+      # berilgan bo'lsa, u ustun turadi (boshqa domen uchun).
+      - name: Build
+        run: npm run build
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+
+      # Faqat joylashtiriladigan yugurishda: aynan TEKSHIRILGAN build
+      # serverga boradi, u yerda qayta qurilmaydi.
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy (production)
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # GitHub → Settings → Environments → `production`: sirlar shu yerda,
+    # xohlasangiz qo'lda tasdiqlash (required reviewers) ham qo'yiladi.
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    # Ikki joylashtirish bir-birining ustiga tushmasin; navbatdagisi
+    # kutadi, bekor qilinmaydi.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/stadion/street-sport-admin-ui' }}
+      RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: SSH sozlash
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          # Xost kaliti ATAYLAB tekshiriladi (StrictHostKeyChecking=no
+          # emas): aks holda soxta server build'ni qabul qilib olardi.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Relizni yuklash
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+        run: |
+          SSH="ssh -i ~/.ssh/id_deploy -p $PORT"
+          $SSH "$USER@$HOST" "mkdir -p '$DEPLOY_PATH/releases/$RELEASE'"
+          rsync -az --delete -e "$SSH" dist/ \
+            "$USER@$HOST:$DEPLOY_PATH/releases/$RELEASE/"
+
+      - name: Atomar almashtirish
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "$USER@$HOST" \
+            DEPLOY_PATH="$DEPLOY_PATH" RELEASE="$RELEASE" 'bash -s' <<'EOF'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          test -f "releases/$RELEASE/index.html"
+
+          # Birinchi marta: `dist` serverda qurilgan oddiy papka (DEPLOY.md
+          # dagi qo'lda usul). U relizlar ichiga ko'chiriladi — orqaga
+          # qaytish uchun ham kerak bo'lishi mumkin.
+          if [ -d dist ] && [ ! -L dist ]; then
+            mv dist "releases/qolda-$(date +%Y%m%d%H%M%S)"
+          fi
+
+          # nginx `root .../dist` ni o'zgartirmaydi: `dist` endi symlink.
+          # `mv -T` atomar — so'rov hech qachon yarim yuklangan papkani
+          # ko'rmaydi.
+          ln -sfn "releases/$RELEASE" dist.yangi
+          mv -Tf dist.yangi dist
+
+          # Oxirgi 5 ta reliz saqlanadi (orqaga qaytish uchun).
+          ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf
+          echo "Joriy reliz: $(readlink dist)"
+          EOF
+
+      - name: Tekshirish
+        if: vars.APP_URL != ''
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          # Bosh sahifa va yangi build'dagi bitta asset javob berishi shart.
+          curl -fsS --retry 3 --retry-delay 2 "$APP_URL/" -o index.html
+          ASSET=$(grep -oE '/assets/[^"]+\.js' index.html | head -1)
+          test -n "$ASSET"
+          curl -fsS -o /dev/null "$APP_URL$ASSET"
+          echo "OK: $APP_URL ($ASSET)"

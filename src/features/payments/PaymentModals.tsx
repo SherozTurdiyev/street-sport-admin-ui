@@ -3,7 +3,9 @@ import { Alert, App, Form, Input, Modal, Select } from 'antd';
 import { errorMessage } from '@/shared/api/error-handler';
 import { formatMoney } from '@/shared/format/money';
 import { MoneyInput } from '@/shared/ui/MoneyInput';
+import { formatDateTime } from '@/shared/format/time';
 import {
+  PAYMENT_METHOD_LABELS,
   PAYMENT_METHOD_OPTIONS,
   type BookingBalance,
   type Payment,
@@ -118,12 +120,48 @@ export function RefundModal({
   const [xato, setXato] = useState<string | null>(null);
   const refund = useRefundPayment(bookingId);
 
+  /*
+   * Har bir to'lovdan HALI qancha qaytarish mumkin: backend bitta
+   * to'lovga bog'langan qaytarishlar yig'indisi uning summasidan
+   * oshishini rad etadi (`REFUND_EXCEEDS_PAID`). Qoldig'i nol bo'lgan
+   * to'lov ro'yxatda o'chirilgan holda turadi.
+   */
+  const qoldiq = new Map<string, bigint>();
+  for (const p of payments) {
+    if (p.type === 'PAYMENT') {
+      qoldiq.set(p.id, (qoldiq.get(p.id) ?? 0n) + BigInt(p.amount));
+    }
+  }
+  for (const p of payments) {
+    if (p.type === 'REFUND' && p.reversesPaymentId !== null) {
+      const joriy = qoldiq.get(p.reversesPaymentId);
+      if (joriy !== undefined) {
+        qoldiq.set(p.reversesPaymentId, joriy - BigInt(p.amount));
+      }
+    }
+  }
   const aslTolovlar = payments
     .filter((p) => p.type === 'PAYMENT')
-    .map((p) => ({
-      value: p.id,
-      label: `${formatMoney(p.amount)} — ${p.method === 'CASH' ? 'naqd' : 'karta/o‘tkazma'}`,
-    }));
+    .map((p) => {
+      const mumkin = qoldiq.get(p.id) ?? 0n;
+      return {
+        value: p.id,
+        disabled: mumkin <= 0n,
+        label:
+          `${formatMoney(p.amount)} · ${PAYMENT_METHOD_LABELS[p.method]} · ` +
+          `${formatDateTime(p.paidAt)}` +
+          (mumkin < BigInt(p.amount)
+            ? ` (qaytarish mumkin: ${formatMoney(mumkin.toString())})`
+            : ''),
+      };
+    });
+
+  const tanlanganTolov = Form.useWatch('reversesPaymentId', form);
+  /** Summaning yuqori chegarasi: bron bo'yicha yoki tanlangan to'lov bo'yicha. */
+  const chegara =
+    tanlanganTolov === undefined || tanlanganTolov === null
+      ? BigInt(balance.paid)
+      : (qoldiq.get(tanlanganTolov) ?? 0n);
 
   return (
     <Modal
@@ -165,7 +203,22 @@ export function RefundModal({
         <Form.Item
           name="amount"
           label="Summa"
-          rules={[{ required: true, message: 'Summani kiriting' }]}
+          dependencies={['reversesPaymentId']}
+          rules={[
+            { required: true, message: 'Summani kiriting' },
+            {
+              validator: (_q, qiymat: string | undefined) =>
+                qiymat === undefined ||
+                qiymat === '' ||
+                (BigInt(qiymat) > 0n && BigInt(qiymat) <= chegara)
+                  ? Promise.resolve()
+                  : Promise.reject(
+                      new Error(
+                        `Ko‘pi bilan ${formatMoney(chegara.toString())} qaytarish mumkin`,
+                      ),
+                    ),
+            },
+          ]}
         >
           <MoneyInput autoFocus />
         </Form.Item>
@@ -175,12 +228,28 @@ export function RefundModal({
         <Form.Item
           name="reason"
           label="Sabab"
-          rules={[{ required: true, message: 'Sababni yozing' }]}
+          rules={[
+            { required: true, whitespace: true, message: 'Sababni yozing' },
+            // Backend 3–300 belgi qabul qiladi.
+            { min: 3, message: 'Sabab kamida 3 belgi bo‘lsin' },
+          ]}
         >
-          <Input placeholder="Masalan: yarim soat kech boshlandi" />
+          <Input
+            maxLength={300}
+            placeholder="Masalan: yarim soat kech boshlandi"
+          />
         </Form.Item>
         <Form.Item name="reversesPaymentId" label="Qaysi to‘lov uchun">
-          <Select options={aslTolovlar} allowClear placeholder="Ixtiyoriy" />
+          <Select
+            options={aslTolovlar}
+            allowClear
+            placeholder="Ixtiyoriy"
+            onChange={(id?: string) => {
+              // Pul odatda qanday kelgan bo'lsa, shunday qaytadi.
+              const asl = payments.find((p) => p.id === id);
+              if (asl) form.setFieldValue('method', asl.method);
+            }}
+          />
         </Form.Item>
       </Form>
     </Modal>

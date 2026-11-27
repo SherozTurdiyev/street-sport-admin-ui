@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Alert, Button, Card, Empty, Select, Skeleton, Space } from 'antd';
 import { errorMessage } from '@/shared/api/error-handler';
 import { formatMoney } from '@/shared/format/money';
-import { formatDateTime } from '@/shared/format/time';
+import dayjs from 'dayjs';
+import { formatDateTime, TASHKENT } from '@/shared/format/time';
 import { figma } from '@/shared/theme/tokens';
-import { useCan } from '@/features/auth/hooks';
+import { useAuth, useCan } from '@/features/auth/hooks';
 import { useVenueOptions } from '@/features/venues/hooks';
 import { useCurrentShift } from './hooks';
 import { CloseShiftModal, OpenShiftModal } from './ShiftModals';
@@ -25,6 +26,7 @@ function Qator({ label, value }: { label: string; value: string }) {
  */
 export function CurrentShiftCard() {
   const can = useCan();
+  const { me } = useAuth();
   const stadionlar = useVenueOptions(true);
   const [venueId, setVenueId] = useState<string | null>(null);
   const [ochish, setOchish] = useState(false);
@@ -42,6 +44,23 @@ export function CurrentShiftCard() {
    * YOLG'ON edi va tugmasi bosilishga ulgurardi.
    */
   const yuklanmoqda = stadionlar.isPending || smena.isPending;
+
+  /*
+   * Smenani odatda uni OCHGAN xodim yopadi. Kassir yopmasdan ketsa,
+   * stadion qulflanadi (yangi smena ochilmaydi, naqd to'lov to'xtaydi) —
+   * shuning uchun `shift.close.others` bor xodim (direktor, menejer)
+   * birovning smenasini ham yopa oladi. Ilgari tugma egaga qaramay
+   * chizilardi va administrator bossa `SHIFT_NOT_OWNER` olardi.
+   */
+  const meniki = smena.data != null && smena.data.userId === me?.userId;
+  const yopaOladi =
+    can('shift.manage') && (meniki || can('shift.close.others'));
+  /** Toshkent kuni bo'yicha kechadan beri ochiq — tunab qolgan smena. */
+  const tunabQolgan =
+    smena.data != null &&
+    dayjs(smena.data.openedAt)
+      .tz(TASHKENT)
+      .isBefore(dayjs().tz(TASHKENT).startOf('day'));
 
   return (
     <Card
@@ -85,6 +104,18 @@ export function CurrentShiftCard() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
+          {tunabQolgan && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Smena kechadan beri yopilmagan"
+              description={
+                meniki
+                  ? 'Kassani sanab, smenani yoping.'
+                  : `${smena.data.userName} smenani yopmasdan ketgan. Yopilmaguncha bu stadionda yangi smena ochilmaydi.`
+              }
+            />
+          )}
           <Qator label="Kassir" value={smena.data.userName} />
           <Qator label="Ochilgan" value={formatDateTime(smena.data.openedAt)} />
           <Qator
@@ -111,10 +142,10 @@ export function CurrentShiftCard() {
             </span>
           </div>
 
-          {can('shift.manage') && (
+          {yopaOladi && (
             <Space wrap>
               <Button type="primary" onClick={() => setYopish(true)}>
-                Smenani yopish
+                {meniki ? 'Smenani yopish' : 'Kassir o‘rniga yopish'}
               </Button>
             </Space>
           )}
@@ -129,6 +160,7 @@ export function CurrentShiftCard() {
       {smena.data != null && (
         <CloseShiftModal
           shift={smena.data}
+          boshqaXodim={!meniki}
           open={yopish}
           onClose={() => setYopish(false)}
         />

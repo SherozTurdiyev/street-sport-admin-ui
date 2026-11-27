@@ -38,6 +38,7 @@ export const DIRECTOR_ME = {
     'shift.manage',
     'shift.own.view',
     'shift.others.view',
+    'shift.close.others',
   ],
 };
 

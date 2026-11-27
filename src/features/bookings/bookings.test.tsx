@@ -23,6 +23,7 @@ const BRON = {
   status: 'CONFIRMED',
   source: 'PANEL',
   cancelReason: null,
+  note: null,
   createdAt: FROM,
 };
 
@@ -212,6 +213,27 @@ describe('Tez bron', () => {
       startsAt: '2026-09-01T05:00:00.000Z',
       endsAt: '2026-09-01T06:00:00.000Z',
     });
+  });
+
+  it('raqam o`zgartirilsa avval topilgan mijoz ishlatilmaydi', async () => {
+    server.use(...bronHandlers());
+    const oyna = within(await oynaniOch());
+
+    const telefon = oyna.getByLabelText('Mijoz telefoni');
+    await userEvent.type(telefon, '901112233');
+    await userEvent.tab();
+    expect(await oyna.findByText('Alisher Rahimov')).toBeInTheDocument();
+
+    // Raqam almashtiriladi va darhol "Yaratish" bosiladi.
+    await userEvent.clear(telefon);
+    await userEvent.type(telefon, '909998877');
+    await userEvent.click(oyna.getByRole('button', { name: 'Yaratish' }));
+
+    expect(
+      await oyna.findByText('Bu raqam topilmadi — mijoz ismini kiriting.'),
+    ).toBeInTheDocument();
+    // Bron Alisherga yozilib ketmadi.
+    expect(yuborilgan.some((y) => y.url === 'create')).toBe(false);
   });
 
   it('topilmagan raqamda ism so`raydi', async () => {
@@ -524,6 +546,71 @@ describe('Bron kartochkasi', () => {
     expect(yuborilgan.at(-1)).toMatchObject({
       url: 'cancel',
       body: { reason: 'WEATHER' },
+    });
+  });
+
+  it('izoh va bekor qilish sababi o`qiladigan matn bilan ko`rinadi', async () => {
+    server.use(
+      ...kartochkaHandlers({
+        ...KARTOCHKA,
+        status: 'CANCELLED',
+        cancelReason: "WEATHER: Kuchli yomg'ir",
+        note: "To'pni o'zlari olib keladi",
+      }),
+    );
+    renderApp(<AppRouter />, { route: '/bookings?booking=b-1' });
+
+    const oyna = within(await screen.findByRole('dialog'));
+    // Kod (`WEATHER`) emas, uning nomi.
+    expect(
+      await oyna.findByText("Ob-havo: Kuchli yomg'ir"),
+    ).toBeInTheDocument();
+    expect(oyna.getByText("To'pni o'zlari olib keladi")).toBeInTheDocument();
+  });
+
+  it('«Boshqa» sababida izohsiz yuborilmaydi', async () => {
+    server.use(...kartochkaHandlers());
+    renderApp(<AppRouter />, { route: '/bookings?booking=b-1' });
+
+    const oyna = within(await screen.findByRole('dialog'));
+    await userEvent.click(
+      await oyna.findByRole('button', { name: 'Bekor qilish' }),
+    );
+    const modal = within(await oxirgiOyna());
+    await userEvent.click(modal.getByLabelText('Sabab'));
+    await userEvent.click(await screen.findByTitle('Boshqa'));
+    await userEvent.click(modal.getByRole('button', { name: 'Bekor qilish' }));
+
+    expect(
+      await modal.findByText('Bu sabab uchun izoh yozing'),
+    ).toBeInTheDocument();
+    expect(yuborilgan.some((y) => y.url === 'cancel')).toBe(false);
+  });
+
+  it('ko`chirishda 1,5 soatlik bron qisqarib qolmaydi', async () => {
+    server.use(
+      ...kartochkaHandlers({
+        ...KARTOCHKA,
+        startsAt: '2026-09-01T14:00:00.000Z',
+        endsAt: '2026-09-01T15:30:00.000Z',
+        venue: { ...KARTOCHKA.venue, slotMinutes: 30 },
+      }),
+    );
+    renderApp(<AppRouter />, { route: '/bookings?booking=b-1' });
+
+    const oyna = within(await screen.findByRole('dialog'));
+    await userEvent.click(
+      await oyna.findByRole('button', { name: 'Ko‘chirish' }),
+    );
+    const modal = within(await oxirgiOyna());
+    expect(modal.getByText('1,5 soat')).toBeInTheDocument();
+    await userEvent.click(modal.getByRole('button', { name: 'Ko‘chirish' }));
+
+    await screen.findByText('Bron ko‘chirildi');
+    // Ilgari davomiylik butun soatga kesilib, 15:00 yuborilardi.
+    expect(yuborilgan.at(-1)?.body).toMatchObject({
+      startsAt: '2026-09-01T14:00:00.000Z',
+      endsAt: '2026-09-01T15:30:00.000Z',
     });
   });
 

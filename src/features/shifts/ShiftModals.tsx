@@ -91,10 +91,13 @@ type CloseValues = { declaredCash: string; comment?: string };
  */
 export function CloseShiftModal({
   shift,
+  boshqaXodim = false,
   open,
   onClose,
 }: {
   shift: CurrentShift;
+  /** Smenani egasi emas, boshqaruvchi yopmoqda. */
+  boshqaXodim?: boolean;
   open: boolean;
   onClose: () => void;
 }) {
@@ -116,6 +119,15 @@ export function CloseShiftModal({
     >
       {xato !== null && (
         <Alert className="!mb-4" type="error" showIcon message={xato} />
+      )}
+      {boshqaXodim && (
+        <Alert
+          className="!mb-4"
+          type="warning"
+          showIcon
+          message={`Bu ${shift.userName}ning smenasi`}
+          description="Kassadagi pulni o‘zingiz sanang. Yopish jurnalga alohida yoziladi, smena esa egasining nomida qoladi."
+        />
       )}
       <Alert
         className="!mb-4"

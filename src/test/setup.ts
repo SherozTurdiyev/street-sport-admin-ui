@@ -13,7 +13,12 @@ import { server } from './msw';
  * shart, faqat sabr uzaydi. Haqiqiy xatolik hech qayerda yashirilmaydi —
  * u shunchaki bir necha soniya kechroq xabar beradi.
  */
-configure({ asyncUtilTimeout: 5000 });
+// 5 → 20 soniya (2026-11): `findByRole` butun ilova DOM'ida har
+// urinishda accessibility daraxtini qayta hisoblaydi. To'liq to'plam
+// 4 parallel worker bilan (CI dagi kabi) yurganda og'ir sahifalar
+// (stadion kartochkasi) 10 soniyaga ham sig'may, testlar navbat bilan
+// yiqilardi — CI yiqilsa joylashtirish ham to'xtaydi.
+configure({ asyncUtilTimeout: 20_000 });
 
 /**
  * jsdom `matchMedia` ni amalga oshirmaydi, antd ning moslashuvchan

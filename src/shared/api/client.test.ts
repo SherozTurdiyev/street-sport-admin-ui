@@ -126,3 +126,29 @@ describe('401 va yagona refresh', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('Fayl so`rovidagi xato', () => {
+  beforeEach(() => setAccessToken('token'));
+
+  it('Blob ichidagi JSON xato o`qiladi — umumiy matn chiqmaydi', async () => {
+    server.use(
+      http.get(`${API}/reports/summary`, () =>
+        HttpResponse.json(
+          { code: 'FORBIDDEN', message: 'Bu amalga ruxsatingiz yo‘q.' },
+          { status: 403 },
+        ),
+      ),
+    );
+
+    await expect(
+      api.get('/reports/summary', {
+        params: { format: 'csv' },
+        responseType: 'blob',
+      }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      message: 'Bu amalga ruxsatingiz yo‘q.',
+      status: 403,
+    });
+  });
+});

@@ -23,8 +23,33 @@ type Values = {
   venueId: string;
   date: Dayjs;
   time: Dayjs;
-  hours: number;
+  /** Daqiqada — slot uzunligiga karrali. */
+  minutes: number;
 };
+
+/** 90 → "1,5 soat", 30 → "30 daqiqa". */
+function davomiylik(minutes: number): string {
+  if (minutes < 60) return `${minutes} daqiqa`;
+  const soat = minutes / 60;
+  return `${Number.isInteger(soat) ? soat : soat.toString().replace('.', ',')} soat`;
+}
+
+/**
+ * Davomiylik tanlovi slot qadamida: 30 daqiqalik stadionda 30, 60,
+ * 90… Joriy davomiylik har doim ro'yxatda bo'ladi.
+ *
+ * Ilgari tanlov butun SOATLARDA edi va boshlang'ich qiymat
+ * `diff('hour')` bilan olinardi — ya'ni 1,5 soatlik bronni ko'chirgan
+ * operator uni jimgina 1 soatga qisqartirib yuborardi.
+ */
+function davomiylikVariantlari(step: number, joriy: number) {
+  const qadam = step > 0 ? step : 60;
+  const soni = Math.max(6, Math.ceil(joriy / qadam));
+  return Array.from({ length: soni }, (_, i) => (i + 1) * qadam).map((m) => ({
+    value: m,
+    label: davomiylik(m),
+  }));
+}
 
 /** Server tasdiq so'raganda javobda shu ikki narx keladi. */
 type PriceChange = { oldPrice: string; newPrice: string };
@@ -48,7 +73,10 @@ export function MoveBookingModal({
   const move = useMoveBooking(booking.id);
   const venues = useVenueOptions(open);
 
-  const soatlar = dayjs(booking.endsAt).diff(dayjs(booking.startsAt), 'hour');
+  const joriyDaqiqa = dayjs(booking.endsAt).diff(
+    dayjs(booking.startsAt),
+    'minute',
+  );
 
   async function yubor(input: MoveBookingInput): Promise<void> {
     setXato(null);
@@ -87,7 +115,7 @@ export function MoveBookingModal({
     void yubor({
       venueId: values.venueId,
       startsAt,
-      endsAt: dayjs(startsAt).add(values.hours, 'hour').toISOString(),
+      endsAt: dayjs(startsAt).add(values.minutes, 'minute').toISOString(),
     });
   }
 
@@ -114,7 +142,7 @@ export function MoveBookingModal({
             venueId: booking.venue.id,
             date: dayjs(booking.startsAt).tz(TASHKENT),
             time: dayjs(booking.startsAt).tz(TASHKENT),
-            hours: soatlar > 0 ? soatlar : 1,
+            minutes: joriyDaqiqa > 0 ? joriyDaqiqa : booking.venue.slotMinutes,
           }}
           onFinish={onFinish}
         >
@@ -138,12 +166,12 @@ export function MoveBookingModal({
               {...TIME_PICKER_PANEL}
             />
           </Form.Item>
-          <Form.Item name="hours" label="Davomiyligi">
+          <Form.Item name="minutes" label="Davomiyligi">
             <Select
-              options={[1, 2, 3].map((n) => ({
-                value: n,
-                label: `${n} soat`,
-              }))}
+              options={davomiylikVariantlari(
+                booking.venue.slotMinutes,
+                joriyDaqiqa,
+              )}
             />
           </Form.Item>
         </Form>

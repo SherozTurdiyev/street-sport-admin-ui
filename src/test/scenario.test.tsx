@@ -150,5 +150,5 @@ describe('1-bosqich: to`liq ssenariy', () => {
     // Bu suitedagi eng og'ir test: butun zanjirni bir o'tishda
     // bajaradi. Yolg'iz ~8 soniya, to'liq yuklamada esa undan ko'p —
     // shuning uchun umumiy chegara emas, o'z chegarasi.
-  }, 30_000);
+  });
 });

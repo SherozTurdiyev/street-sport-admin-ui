@@ -18,6 +18,7 @@ function bron(over: Partial<Booking> = {}): Booking {
     status: 'CONFIRMED',
     source: 'PANEL',
     cancelReason: null,
+    note: null,
     paidAmount: '0',
     debt: '150000',
     createdAt: KUN,
