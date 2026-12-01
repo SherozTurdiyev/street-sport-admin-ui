@@ -2,7 +2,8 @@ name: CI/CD
 
 on:
   push:
-    branches: [main]
+    # dev — faqat CI (lint, test, build); deploy faqat main da.
+    branches: [main, dev]
   pull_request:
   # Qo'lda qayta joylashtirish (masalan sir almashtirilgandan keyin).
   workflow_dispatch:
