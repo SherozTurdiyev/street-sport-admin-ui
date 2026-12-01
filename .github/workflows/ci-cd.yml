@@ -2,7 +2,7 @@ name: CI/CD
 
 on:
   push:
-    # dev — faqat CI (lint, test, build); deploy faqat main da.
+    # main → `production`, dev → `development` (lint, test, keyin deploy).
     branches: [main, dev]
   pull_request:
   # Qo'lda qayta joylashtirish (masalan sir almashtirilgandan keyin).
@@ -35,49 +35,62 @@ jobs:
       # `tools/role-comparison.test.ts` ham shu yerda: TZ 4.4 qoidasi
       # (rol bo'yicha qaror yo'q) CI da majburlanadi.
       - run: npm test
-
-      # `npm run build` = `tsc -b && vite build`. Production rejimida
-      # `.env.production` o'qiladi. Repo o'zgaruvchisi `VITE_API_URL`
-      # berilgan bo'lsa, u ustun turadi (boshqa domen uchun).
-      - name: Build
-        run: npm run build
-        env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-
-      # Faqat joylashtiriladigan yugurishda: aynan TEKSHIRILGAN build
-      # serverga boradi, u yerda qayta qurilmaydi.
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
-          retention-days: 7
-          if-no-files-found: error
+      # Faqat kompilyatsiya tekshiruvi (`tsc -b && vite build`).
+      # Joylashtiriladigan build deploy job'ida, o'z muhiti API
+      # manzili bilan quriladi.
+      - run: npm run build
 
   deploy:
-    name: Deploy (production)
+    name: Deploy (${{ github.ref == 'refs/heads/main' && 'production' || 'development' }})
     needs: ci
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # GitHub → Settings → Environments → `production`: sirlar shu yerda,
-    # xohlasangiz qo'lda tasdiqlash (required reviewers) ham qo'yiladi.
+    timeout-minutes: 15
+    # GitHub → Settings → Environments: `production` (main) va
+    # `development` (dev). Sirlar va o'zgaruvchilar har birida alohida;
+    # nomlari bir xil. Production'ga qo'lda tasdiqlash (required
+    # reviewers) qo'yish mumkin.
     environment:
-      name: production
+      name: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
       url: ${{ vars.APP_URL }}
-    # Ikki joylashtirish bir-birining ustiga tushmasin; navbatdagisi
+    # Bir muhitga ikki joylashtirish ustma-ust tushmasin; navbatdagisi
     # kutadi, bekor qilinmaydi.
     concurrency:
-      group: deploy-production
+      group: deploy-${{ github.ref }}
       cancel-in-progress: false
     env:
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/stadion/street-sport-admin-ui' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || (github.ref == 'refs/heads/main' && '/opt/stadion/street-sport-admin-ui' || '/opt/stadion/street-sport-admin-ui-dev') }}
       RELEASE: ${{ github.sha }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: dist
-          path: dist
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+
+      # API manzili muhitning `VITE_API_URL` o'zgaruvchisidan.
+      # DIQQAT: bo'sh qiymat ham Vite'da `.env.production` ni bosib
+      # ketadi (manzil "" bo'lib qoladi), shuning uchun faqat berilganda
+      # eksport qilinadi. production'da berilmasa — `.env.production`.
+      # development'da MAJBURIY: aks holda dev adminka production
+      # bazasi bilan ishlab ketardi.
+      - name: Build
+        env:
+          API_URL: ${{ vars.VITE_API_URL }}
+          MUHIT: ${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
+        run: |
+          if [ -n "$API_URL" ]; then
+            export VITE_API_URL="$API_URL"
+          elif [ "$MUHIT" != production ]; then
+            echo "::error::'$MUHIT' muhitida VITE_API_URL o'zgaruvchisi berilmagan"
+            exit 1
+          fi
+          npm run build
+          # Logda qaysi API'ga ulangani ko'rinsin.
+          echo "API: $(grep -ohE 'https?://[^"]*/api/v1' dist/assets/*.js | head -1)"
 
       - name: SSH sozlash
         env:

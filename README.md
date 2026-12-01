@@ -312,17 +312,21 @@ o'nta xabar ochiladi.
 | Hodisa | Nima bo'ladi |
 | --- | --- |
 | Pull request, har qanday push | `lint` → `test` → `build` |
-| `main` ga push (yoki qo'lda) | yuqoridagi + serverga joylashtirish |
+| `dev` ga push (yoki qo'lda) | yuqoridagi + **`development`** muhitiga joylashtirish |
+| `main` ga push (yoki qo'lda) | yuqoridagi + **`production`** muhitiga joylashtirish |
 
-**Joylashtirish.** CI da TEKSHIRILGAN `dist` SSH (rsync) orqali
-`$DEPLOY_PATH/releases/<commit>` ga yuklanadi, keyin `dist` symlink
-atomar almashtiriladi (`mv -T`) — foydalanuvchi hech qachon yarim
-yuklangan sahifani ko'rmaydi. Oxirgi 5 ta reliz saqlanadi. Birinchi
-joylashtirishda serverda qurilgan eski `dist` papkasi
-`releases/qolda-<sana>` ga ko'chiriladi. Oxirida `APP_URL` berilgan
-bo'lsa, bosh sahifa va bitta asset `curl` bilan tekshiriladi.
+**Joylashtirish.** Deploy job'i muhitning `VITE_API_URL` i bilan
+build qiladi, `dist` SSH (rsync) orqali `$DEPLOY_PATH/releases/<commit>`
+ga yuklanadi, keyin `dist` symlink atomar almashtiriladi (`mv -T`) —
+foydalanuvchi hech qachon yarim yuklangan sahifani ko'rmaydi. Oxirgi 5
+ta reliz saqlanadi. Birinchi joylashtirishda serverda qurilgan eski
+`dist` papkasi `releases/qolda-<sana>` ga ko'chiriladi. Oxirida
+`APP_URL` berilgan bo'lsa, bosh sahifa va bitta asset `curl` bilan
+tekshiriladi.
 
-GitHub → **Settings → Environments → `production`** da:
+GitHub → **Settings → Environments** da ikkita muhit: **`production`**
+(`main`) va **`development`** (`dev`). Nomlar ikkalasida bir xil,
+qiymatlar har biriga o'zi:
 
 | Turi | Nomi | Qiymat |
 | --- | --- | --- |
@@ -331,9 +335,14 @@ GitHub → **Settings → Environments → `production`** da:
 | Secret | `DEPLOY_SSH_KEY` | Faqat shu ish uchun yaratilgan **xususiy** kalit |
 | Secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -H <server>` natijasi |
 | Secret | `DEPLOY_PORT` | ixtiyoriy, standart `22` |
-| Variable | `DEPLOY_PATH` | ixtiyoriy, standart `/opt/stadion/street-sport-admin-ui` |
+| Variable | `VITE_API_URL` | production: ixtiyoriy (berilmasa `.env.production`); **development: majburiy** |
 | Variable | `APP_URL` | ixtiyoriy, masalan `https://app.example.uz` — tekshiruv uchun |
-| Variable (repo) | `VITE_API_URL` | ixtiyoriy — `.env.production` ni almashtiradi |
+| Variable | `DEPLOY_PATH` | ixtiyoriy; standart production `/opt/stadion/street-sport-admin-ui`, development `/opt/stadion/street-sport-admin-ui-dev` |
+
+`VITE_API_URL` development'da majburiy: berilmasa build to'xtaydi —
+aks holda dev adminka production API bilan ishlab ketardi. Bo'sh
+qiymat Vite'da `.env.production` ni ham bosib ketadi, shuning uchun
+workflow uni faqat berilganda eksport qiladi.
 
 Kalit yaratish (lokal mashinada):
 
