@@ -7,7 +7,12 @@ import type { Amenity, SportType, Surface, VenueStatus } from './enums';
  * Stadion obyektining eng kichik bo'lagi: xodimga stadion biriktirishda
  * faqat nom va id kerak.
  */
-export type VenueOption = { id: string; name: string };
+/**
+ * `/venues` butun yozuvni qaytaradi; bu yerda faqat tanlov uchun
+ * kerakli maydonlar e'lon qilinadi. `slotMinutes` — bron oynasida
+ * davomiylik qadami: stadion almashtirilganda u ham o'zgaradi.
+ */
+export type VenueOption = { id: string; name: string; slotMinutes: number };
 
 export type VenuePhoto = {
   id: string;

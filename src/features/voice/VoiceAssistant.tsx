@@ -65,12 +65,15 @@ export function VoiceAssistant() {
   const yozuv = useRecorder();
 
   /*
-   * Taklifdan bron oynasi uchun tanlov. Stadion yoki vaqt
-   * aniqlanmagan bo'lsa `null` — oyna ochilmaydi va operator
-   * kalendardan o'zi tanlaydi. Taxmin qilinmaydi.
+   * Taklifdan bron oynasi uchun tanlov.
+   *
+   * STADION aniqlanmasa `null` — oyna ochilmaydi, operator kalendardan
+   * o'zi tanlaydi. VAQT aniqlanmasa esa oyna baribir ochiladi, faqat
+   * slot `null` bo'lib ketadi: sana va soatni operator o'sha oynada
+   * kiritadi. Hech narsa taxmin qilinmaydi.
    */
   const tanlov = useMemo<SelectedSlot | null>(() => {
-    if (!taklif?.venueId || !taklif.startsAt || !taklif.slotMinutes) {
+    if (!taklif?.venueId || !taklif.slotMinutes) {
       return null;
     }
     return {
@@ -84,13 +87,16 @@ export function VoiceAssistant() {
         closures: [],
         bookings: [],
       },
-      slot: {
-        label: '',
-        startsAt: taklif.startsAt,
-        endsAt: taklif.endsAt ?? taklif.startsAt,
-        status: 'FREE',
-        booking: null,
-      },
+      slot:
+        taklif.startsAt === null
+          ? null
+          : {
+              label: '',
+              startsAt: taklif.startsAt,
+              endsAt: taklif.endsAt ?? taklif.startsAt,
+              status: 'FREE',
+              booking: null,
+            },
     };
   }, [taklif]);
 
@@ -283,8 +289,20 @@ export function VoiceAssistant() {
                         className="!mb-3"
                         type="warning"
                         showIcon
-                        message="Stadion yoki vaqt aniqlanmadi"
+                        message="Stadion aniqlanmadi"
                         description="Oynani kalendardan oching yoki qaytadan ayting."
+                      />
+                    )}
+
+                    {/* Stadion ma'lum, vaqt esa yo'q — bu berk ko'cha
+                        emas: oyna ochiladi va qolgani qo'lda kiritiladi. */}
+                    {tanlov !== null && tanlov.slot === null && (
+                      <Alert
+                        className="!mb-3"
+                        type="info"
+                        showIcon
+                        message="Vaqt aniqlanmadi"
+                        description="Oynani oching — sana, soat va telefonni o‘zingiz kiritasiz."
                       />
                     )}
                   </>
@@ -332,6 +350,9 @@ export function VoiceAssistant() {
       <BookingFormModal
         selected={formOchiq ? tanlov : null}
         boshlangich={boshlangich}
+        // Stadion ovozdan noto'g'ri tanilishi mumkin — oynada uni
+        // ro'yxatdan almashtirsa bo'ladi.
+        stadionTanlovi
         title="Ovoz bilan bron"
         onClose={yop}
       />

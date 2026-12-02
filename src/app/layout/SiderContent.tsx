@@ -1,9 +1,7 @@
 import { createElement } from 'react';
-import { LogoutOutlined } from '@ant-design/icons';
-import { Avatar, Badge, Button, Menu, Tooltip, Typography } from 'antd';
+import { Badge, Menu, Typography } from 'antd';
 import { Link, useLocation } from 'react-router';
 import { useAuth, useCan, useHasOrg } from '@/features/auth/hooks';
-import { displayPhone } from '@/shared/format/phone';
 import { ROLE_LABELS } from '@/shared/api/types';
 import { figma } from '@/shared/theme/tokens';
 import logoUrl from '@/assets/logo.png';
@@ -14,23 +12,17 @@ import { allowedNav } from './nav';
  *  "ishlanmagan" tushunchasi yo'q. */
 const BELGILI_YOL = '/platform/demo-requests';
 
-/** Ism va familiyaning bosh harflari — avatar rasmi API da yo'q. */
-function initials(fullName: string): string {
-  return fullName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
-}
-
 /**
  * Yon panel mazmuni ikki joyda ishlatiladi: keng ekranda `Sider`
  * ichida, tor ekranda esa chetdan chiqadigan `Drawer` ichida. Ikki
  * nusxa yozilsa, menyuga qo'shilgan bo'lim telefonda paydo
  * bo'lmasdi.
+ *
+ * Hisob va "Chiqish" bu yerda EMAS — ular sarlavhadagi
+ * `ProfileMenu` ga ko'chirilgan.
  */
 export function SiderContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { me, logout } = useAuth();
+  const { me } = useAuth();
   const can = useCan();
   const hasOrg = useHasOrg();
   const location = useLocation();
@@ -110,46 +102,6 @@ export function SiderContent({ onNavigate }: { onNavigate?: () => void }) {
           {me ? ROLE_LABELS[me.role].toUpperCase() : ''}
         </div>
         <Menu mode="inline" selectedKeys={selected} items={items} />
-      </div>
-
-      <div
-        className="flex shrink-0 items-center justify-between gap-3 px-6 py-6"
-        style={{ borderTop: `1px solid ${figma.border}` }}
-      >
-        {/* Profilga yagona kirish yo'li — sarlavhadagi tugma o'rniga. */}
-        <Link
-          to="/profile"
-          onClick={onNavigate}
-          className="flex min-w-0 items-center gap-3"
-        >
-          <Avatar size={40} style={{ border: `1px solid ${figma.primary}` }}>
-            {me ? initials(me.fullName) : ''}
-          </Avatar>
-          <div className="min-w-0">
-            <div className="truncate">
-              <Typography.Text strong style={{ fontSize: 14 }}>
-                {me?.fullName}
-              </Typography.Text>
-            </div>
-            {/* Rol yuqorida, bo'lim yorlig'ida turibdi — bu yerda
-                takrorlanmaydi. Telefon esa foydalanuvchiga qaysi
-                hisob bilan kirganini aytadi. */}
-            <div
-              className="truncate"
-              style={{ color: figma.textMuted, fontSize: 12 }}
-            >
-              {displayPhone(me?.phone)}
-            </div>
-          </div>
-        </Link>
-        <Tooltip title="Chiqish">
-          <Button
-            type="text"
-            aria-label="Chiqish"
-            icon={<LogoutOutlined />}
-            onClick={() => void logout()}
-          />
-        </Tooltip>
       </div>
     </div>
   );

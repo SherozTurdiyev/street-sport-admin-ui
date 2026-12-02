@@ -63,6 +63,39 @@ describe('Ruxsatsiz bo`limga qo`lda kirish', () => {
 });
 
 /**
+ * Hisob bloki ilgari yon panelning tagida edi — menyu uzayganda u
+ * ko'rinmay qolardi. Endi sarlavhada.
+ */
+describe('Sarlavhadagi hisob menyusi', () => {
+  it('ism, telefon, profil va chiqish shu yerda', async () => {
+    server.use(...authedHandlers(DIRECTOR_ME), orgHandler());
+    renderApp(<AppRouter />, { route: '/organization' });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Hisob menyusi' }),
+    );
+
+    expect(
+      await screen.findByRole('menuitem', { name: 'Profil' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitem', { name: 'Chiqish' }),
+    ).toBeInTheDocument();
+    // Qaysi hisob bilan kirilgani — menyu ichida.
+    expect(screen.getByText('+998 (90) 111-00-01')).toBeInTheDocument();
+  });
+
+  it('yon panelning tagida endi hisob bloki yo`q', async () => {
+    server.use(...authedHandlers(DIRECTOR_ME), orgHandler());
+    renderApp(<AppRouter />, { route: '/organization' });
+
+    await screen.findByRole('menuitem', { name: 'Tashkilot' });
+    // Menyu ochilmaguncha hech qayerda "Chiqish" bo'lmasligi kerak.
+    expect(screen.queryByText('Chiqish')).not.toBeInTheDocument();
+  });
+});
+
+/**
  * Tor ekranda yon panel yo'qoladi. Ilgari uni ochadigan hech narsa
  * yo'q edi — ya'ni telefondan menyuga umuman kirib bo'lmasdi.
  */

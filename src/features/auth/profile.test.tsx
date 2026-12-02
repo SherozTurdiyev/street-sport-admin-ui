@@ -39,13 +39,16 @@ describe('Profil', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('yon paneldagi ism profilga olib boradi', async () => {
+  it('sarlavhadagi hisob menyusi profilga olib boradi', async () => {
     server.use(...baseHandlers());
     renderApp(<AppRouter />, { route: '/' });
 
+    // Hisob bloki yon panelning tagidan sarlavhaga ko'chirilgan.
     await userEvent.click(
-      await screen.findByRole('link', { name: /Anvar Direktorov/ }),
+      await screen.findByRole('button', { name: 'Hisob menyusi' }),
     );
+    // Bo'lim havola — bosilishi kerak bo'lgan ham aynan u.
+    await userEvent.click(await screen.findByRole('link', { name: 'Profil' }));
 
     // Endi bu maydonlar tahrirlanadi — matn emas, forma qiymati.
     expect(await screen.findByLabelText('Ism va familiya')).toHaveValue(
@@ -84,11 +87,12 @@ describe('Profil', () => {
       phone: '+998901119999',
     });
 
-    // Javob `me` bilan bir xil, shuning uchun yon paneldagi ism ham
+    // Javob `me` bilan bir xil, shuning uchun sarlavhadagi ism ham
     // qo'shimcha so'rovsiz yangilanadi.
-    expect(
-      await screen.findByRole('link', { name: /Anvar Yangi/ }),
-    ).toBeInTheDocument();
+    const hisob = within(
+      await screen.findByRole('button', { name: 'Hisob menyusi' }),
+    );
+    expect(await hisob.findByText('Anvar Yangi')).toBeInTheDocument();
   });
 
   it('profildan parol almashtiriladi', async () => {

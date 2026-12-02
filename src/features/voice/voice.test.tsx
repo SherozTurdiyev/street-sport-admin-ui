@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/msw';
 import { renderApp } from '@/test/render';
@@ -76,6 +76,24 @@ function commandHandler(
     return HttpResponse.json({ ...TAKLIF, ...javob });
   });
 }
+
+/** Bron oynasidagi stadion ro'yxati. */
+const venuesHandler = http.get(`${API}/venues`, () =>
+  HttpResponse.json({
+    items: [
+      { id: 'v-1', name: 'Kam Nou', slotMinutes: 60 },
+      { id: 'v-2', name: 'Chilonzor Arena', slotMinutes: 60 },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: 100,
+  }),
+);
+
+/** Bron oynasi vaqt ma'lum bo'lganda narxni so'raydi. */
+const narxHandler = http.post(`${API}/venues/:id/price-rules/calculate`, () =>
+  HttpResponse.json({ totalPrice: '200000', segments: [] }),
+);
 
 const RUXSATSIZ = {
   ...DIRECTOR_ME,
@@ -209,11 +227,80 @@ describe('Ovozli yordamchi', () => {
     );
 
     expect(
-      await screen.findByText(/Stadion yoki vaqt aniqlanmadi/),
+      await screen.findByText(/Stadion aniqlanmadi/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Oynani ochish' }),
     ).toBeDisabled();
+  });
+
+  it('vaqt aniqlanmasa ham oyna ochiladi va vaqt qo`lda kiritiladi', async () => {
+    /*
+     * Stadion ma'lum, vaqt esa yo'q. Ilgari tugma o'chiq turardi va
+     * operator butun ishni kalendardan qaytadan boshlashi kerak edi.
+     */
+    server.use(
+      sttHandler('kam nouga uyim bor'),
+      commandHandler({ startsAt: null, endsAt: null }),
+      venuesHandler,
+    );
+    await och();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Ovoz bilan bron qilish' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: /to‘xtatish va tanish/i }),
+    );
+
+    expect(await screen.findByText(/Vaqt aniqlanmadi/)).toBeInTheDocument();
+    const ochish = screen.getByRole('button', { name: 'Oynani ochish' });
+    expect(ochish).toBeEnabled();
+
+    await userEvent.click(ochish);
+
+    // Oynada endi sana, soat va telefon maydonlari bo'ladi.
+    expect(await screen.findByLabelText('Sana')).toBeInTheDocument();
+    expect(screen.getByLabelText('Boshlanishi')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mijoz telefoni')).toBeInTheDocument();
+  });
+
+  it('oynada stadion tanlangan turadi va uni almashtirsa bo`ladi', async () => {
+    server.use(
+      sttHandler('kam nouga uyim bor'),
+      commandHandler(),
+      venuesHandler,
+      narxHandler,
+    );
+    await och();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Ovoz bilan bron qilish' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: /to‘xtatish va tanish/i }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Oynani ochish' }),
+    );
+
+    /*
+     * Tanlangan qiymat — `ant-select-content` ning `title` i (antd 6).
+     * Ro'yxat ochilganda bir xil matnli element ikkita bo'ladi
+     * (variant va tanlov), shuning uchun AYNAN shu joy o'qiladi.
+     */
+    const stadion = await screen.findByLabelText('Stadion');
+    const tanlangan = () =>
+      stadion
+        .closest('.ant-select')
+        ?.querySelector('.ant-select-content')
+        ?.getAttribute('title');
+
+    // Tanilgan stadion ro'yxatda ALLAQACHON tanlangan turadi.
+    await waitFor(() => expect(tanlangan()).toBe('Kam Nou'));
+
+    // Ovoz adashgan bo'lsa — boshqasiga almashtirsa bo'ladi.
+    await userEvent.click(stadion);
+    await userEvent.click(await screen.findByTitle('Chilonzor Arena'));
+    await waitFor(() => expect(tanlangan()).toBe('Chilonzor Arena'));
   });
 
   it('bo`sh nutqda backend xatosi ko`rsatiladi', async () => {

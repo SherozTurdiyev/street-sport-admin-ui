@@ -3,21 +3,25 @@ import {
   Alert,
   App,
   Checkbox,
+  DatePicker,
   Descriptions,
   Form,
   Input,
   Modal,
   Select,
+  TimePicker,
 } from 'antd';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { errorMessage } from '@/shared/api/error-handler';
 import { formatMoney } from '@/shared/format/money';
-import { formatTime } from '@/shared/format/time';
+import { formatTime, tashkentToIso } from '@/shared/format/time';
 import { MoneyInput } from '@/shared/ui/MoneyInput';
 import { PhoneInput } from '@/shared/ui/PhoneInput';
+import { TIME_PICKER_PANEL } from '@/shared/ui/timePicker';
 import { useCan } from '@/features/auth/hooks';
 import type { Customer } from '@/features/customers/api';
 import { useCustomerLookup } from '@/features/customers/hooks';
+import { useVenueOptions } from '@/features/venues/hooks';
 import {
   PAYMENT_METHOD_OPTIONS,
   type PaymentMethod,
@@ -28,8 +32,18 @@ import type { CalendarVenue } from './api';
 import type { Slot } from './slots';
 import { useCreateBooking } from './hooks';
 
+const SANA = 'YYYY-MM-DD';
+const SOAT = 'HH:mm';
+
 type Values = {
   multiplier: number;
+  /**
+   * Bu uchtasi faqat stadion yoki vaqt oldindan ma'lum BO'LMAGANDA —
+   * ovozli yordamchi uchun. Kalendarda ular katakdan keladi.
+   */
+  venueId?: string;
+  date?: Dayjs;
+  time?: Dayjs;
   phone?: string;
   fullName?: string;
   chegirmaBor?: boolean;
@@ -46,7 +60,13 @@ function ayir(jami: string, chegirma: string | undefined): bigint {
   return qoldiq > 0n ? qoldiq : 0n;
 }
 
-export type SelectedSlot = { venue: CalendarVenue; slot: Slot };
+/**
+ * `slot` — `null` bo'lishi MUMKIN: stadion ma'lum, vaqt esa yo'q.
+ * Bu holat faqat ovozli yordamchida uchraydi (nutqda vaqt aytilmagan
+ * yoki tanilmagan); oyna u holda sana va soat maydonlarini chiqaradi.
+ * Kalendardan kelgan tanlovda slot doim bor.
+ */
+export type SelectedSlot = { venue: CalendarVenue; slot: Slot | null };
 
 /**
  * Oldindan to'ldirilgan qiymatlar — ovozli yordamchi uchun.
@@ -75,10 +95,12 @@ export type Boshlangich = {
 function Form_({
   selected,
   boshlangich,
+  stadionTanlovi = false,
   onDone,
 }: {
   selected: SelectedSlot;
   boshlangich?: Boshlangich;
+  stadionTanlovi?: boolean;
   onDone: () => void;
 }) {
   const { message } = App.useApp();
@@ -101,8 +123,24 @@ function Form_({
   const can = useCan();
   const tolovQabul = useAcceptPaymentFor();
 
-  const { venue, slot } = selected;
-  const step = venue.slotMinutes;
+  const { venue: boshVenue, slot } = selected;
+  // Vaqt tanilmagan — operator uni shu oynada o'zi ko'rsatadi.
+  const vaqtKerak = slot === null;
+
+  /*
+   * Stadion ovozdan noto'g'ri tanilgan bo'lishi mumkin, shuning uchun
+   * ovozli oqimda u QOTIRILMAYDI: ro'yxatdan almashtirsa bo'ladi.
+   * Ro'yxat kelmaguncha (yoki kalendar oqimida) katakdan kelgan
+   * stadion ishlatiladi.
+   */
+  const venues = useVenueOptions(stadionTanlovi);
+  const tanlanganId =
+    Form.useWatch('venueId', form) ?? boshVenue.venueId;
+  const almashgan = venues.data?.find((v) => v.id === tanlanganId);
+  const venueId = stadionTanlovi ? tanlanganId : boshVenue.venueId;
+  // Qadam stadionga bog'liq: 30 daqiqalik stadionda davomiylik ham
+  // 30 daqiqadan sanaladi.
+  const step = almashgan?.slotMinutes ?? boshVenue.slotMinutes;
 
   const multiplier = Form.useWatch('multiplier', form) ?? 1;
   // BR-04 — chegirma ruxsat talab qiladi. Backend ham tekshiradi;
@@ -116,11 +154,27 @@ function Form_({
   // chaqirilmaydi — hook tartibi buzilardi.)
   const chegirma = chegirmaBor ? kiritilganChegirma : undefined;
   const tolov = Form.useWatch('payment', form);
-  const endsAt = dayjs(slot.startsAt)
-    .add(step * multiplier, 'minute')
-    .toISOString();
 
-  const narx = useSlotPrice(venue.venueId, slot.startsAt, endsAt);
+  /*
+   * Boshlanish vaqti: katakdan kelgan slot, yoki operator tanlagan
+   * sana va soat. Tanlov BRAUZER mintaqasida qaytadi, stadion esa
+   * Toshkentda — shuning uchun `tashkentToIso` (BR-12).
+   */
+  const sana = Form.useWatch('date', form);
+  const soat = Form.useWatch('time', form);
+  const startsAt =
+    slot !== null
+      ? slot.startsAt
+      : sana && soat
+        ? tashkentToIso(`${sana.format(SANA)} ${soat.format(SOAT)}`)
+        : null;
+  const endsAt =
+    startsAt === null
+      ? null
+      : dayjs(startsAt).add(step * multiplier, 'minute').toISOString();
+
+  // Vaqt tanlanmaguncha narx ham, to'lov maydoni ham bo'lmaydi.
+  const narx = useSlotPrice(venueId, startsAt, endsAt);
   // Bazaviy narx qoidasi yo'q stadionda bron ham yaratilmaydi, shuning
   // uchun bu yerda faqat to'lov qismi yashiriladi.
   const jami = narx.data?.totalPrice ?? null;
@@ -153,6 +207,8 @@ function Form_({
 
   async function onFinish(values: Values): Promise<void> {
     setXato(null);
+    // Maydonlar majburiy — bu yerga vaqtsiz kelinmaydi.
+    if (startsAt === null) return;
     const phone = values.phone?.trim();
     let customerId: string | undefined;
 
@@ -171,10 +227,10 @@ function Form_({
       }
 
       const natija = await create.mutateAsync({
-        venueId: venue.venueId,
+        venueId,
         customerId,
-        startsAt: slot.startsAt,
-        endsAt: dayjs(slot.startsAt)
+        startsAt,
+        endsAt: dayjs(startsAt)
           .add(step * values.multiplier, 'minute')
           .toISOString(),
         discount: (chegirmaBor && values.discount) || undefined,
@@ -224,20 +280,90 @@ function Form_({
         <Alert className="!mb-4" type="error" showIcon message={xato} />
       )}
 
-      <Descriptions className="!mb-4" column={1} size="small">
-        <Descriptions.Item label="Stadion">{venue.name}</Descriptions.Item>
-        <Descriptions.Item label="Boshlanishi">
-          {formatTime(slot.startsAt)}
-        </Descriptions.Item>
-      </Descriptions>
+      {/* Faqat O'ZGARMAS qiymatlar. Almashtirsa bo'ladigani quyida,
+          forma maydoni bo'lib turadi. */}
+      {(!stadionTanlovi || slot !== null) && (
+        <Descriptions
+          className="!mb-4"
+          column={1}
+          size="small"
+          items={[
+            ...(stadionTanlovi
+              ? []
+              : [
+                  {
+                    key: 'stadion',
+                    label: 'Stadion',
+                    children: boshVenue.name,
+                  },
+                ]),
+            ...(slot === null
+              ? []
+              : [
+                  {
+                    key: 'vaqt',
+                    label: 'Boshlanishi',
+                    children: formatTime(slot.startsAt),
+                  },
+                ]),
+          ]}
+        />
+      )}
 
       <Form<Values>
         form={form}
         layout="vertical"
         id="booking-form"
-        initialValues={{ multiplier: 1, ...boshlangich }}
+        initialValues={{
+          multiplier: 1,
+          ...(stadionTanlovi ? { venueId: boshVenue.venueId } : {}),
+          ...boshlangich,
+        }}
         onFinish={onFinish}
       >
+        {stadionTanlovi && (
+          <Form.Item
+            name="venueId"
+            label="Stadion"
+            rules={[{ required: true, message: 'Stadionni tanlang' }]}
+          >
+            <Select
+              loading={venues.isPending}
+              showSearch
+              optionFilterProp="label"
+              options={(venues.data ?? []).map((v) => ({
+                value: v.id,
+                label: v.name,
+              }))}
+            />
+          </Form.Item>
+        )}
+
+        {vaqtKerak && (
+          <>
+            <Form.Item
+              name="date"
+              label="Sana"
+              extra="Ovozdan vaqt tanilmadi — uni qo‘lda ko‘rsating"
+              rules={[{ required: true, message: 'Sanani tanlang' }]}
+            >
+              <DatePicker className="w-full" format={SANA} />
+            </Form.Item>
+
+            <Form.Item
+              name="time"
+              label="Boshlanishi"
+              rules={[{ required: true, message: 'Vaqtni tanlang' }]}
+            >
+              <TimePicker
+                className="w-full"
+                format={SOAT}
+                {...TIME_PICKER_PANEL}
+              />
+            </Form.Item>
+          </>
+        )}
+
         <Form.Item name="multiplier" label="Davomiyligi">
           <Select
             options={[1, 2, 3].map((n) => ({
@@ -381,11 +507,14 @@ function Form_({
 export function BookingFormModal({
   selected,
   boshlangich,
+  stadionTanlovi = false,
   title = 'Yangi bron',
   onClose,
 }: {
   selected: SelectedSlot | null;
   boshlangich?: Boshlangich;
+  /** Stadionni almashtirsa bo'ladimi (ovozli yordamchi uchun). */
+  stadionTanlovi?: boolean;
   title?: string;
   onClose: () => void;
 }) {
@@ -406,6 +535,7 @@ export function BookingFormModal({
         <Form_
           selected={selected}
           boshlangich={boshlangich}
+          stadionTanlovi={stadionTanlovi}
           onDone={onClose}
         />
       )}

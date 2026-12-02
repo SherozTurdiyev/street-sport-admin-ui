@@ -8,6 +8,7 @@ import { Breadcrumbs } from './Breadcrumbs';
 import { NotificationsBell } from './NotificationsBell';
 import { MavzuTugma } from '@/features/theme/MavzuTugma';
 import { VoiceAssistant } from '@/features/voice/VoiceAssistant';
+import { ProfileMenu } from './ProfileMenu';
 import { SiderContent } from './SiderContent';
 
 const { Header, Sider, Content } = Layout;
@@ -87,6 +88,7 @@ export function AppLayout() {
           </div>
           <MavzuTugma />
           <NotificationsBell />
+          <ProfileMenu />
         </Header>
         <SubscriptionBanner />
         <Content className="p-4 sm:p-6 lg:p-8">

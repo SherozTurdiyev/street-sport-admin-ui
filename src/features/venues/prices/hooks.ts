@@ -61,15 +61,20 @@ export function useDeletePriceRule(venueId: string) {
  * Bitta oraliqning narxi. Mutatsiyadan farqi — chaqiruv o'zi
  * yangilanadi: oraliq o'zgarsa (masalan bron oynasida davomiylik),
  * yangi narx `useEffect` siz keladi.
+ *
+ * Oraliq `null` bo'lishi mumkin: ovozli yordamchi vaqtni tanimagan
+ * bo'lsa, operator uni oynada tanlamaguncha so'rov YUBORILMAYDI.
  */
 export function useSlotPrice(
   venueId: string,
-  startsAt: string,
-  endsAt: string,
+  startsAt: string | null,
+  endsAt: string | null,
 ) {
   return useQuery({
     queryKey: ['prices', 'calculate', venueId, startsAt, endsAt],
-    queryFn: () => pricesApi.calculate(venueId, startsAt, endsAt),
+    queryFn: () =>
+      pricesApi.calculate(venueId, startsAt as string, endsAt as string),
+    enabled: startsAt !== null && endsAt !== null,
     // Narx qoidalari kamdan-kam o'zgaradi; oyna ochilib-yopilganda
     // bir xil oraliq uchun qayta so'rov yubormaydi.
     staleTime: 60_000,
