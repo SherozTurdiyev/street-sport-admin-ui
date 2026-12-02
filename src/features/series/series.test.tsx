@@ -260,7 +260,7 @@ describe('Seriya yaratish', () => {
         '1 ta sana band bo‘lgani uchun o‘tkazib yuborildi',
       ),
     ).toBeInTheDocument();
-  }, 30_000);
+  });
 
   it('«band bo`lsa yaratma» tanlanganda server xatosi ko`rinadi', async () => {
     server.use(
@@ -285,7 +285,7 @@ describe('Seriya yaratish', () => {
     expect(
       await oyna.findByText(/Band sanalar bor\. Band sanalar: 1 ta\./),
     ).toBeInTheDocument();
-  }, 30_000);
+  });
 });
 
 describe('Seriya sahifasi', () => {

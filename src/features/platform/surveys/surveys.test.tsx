@@ -1,7 +1,9 @@
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, {
+  PointerEventsCheckLevel,
+} from '@testing-library/user-event';
 import { server } from '@/test/msw';
 import { renderApp } from '@/test/render';
 import {
@@ -39,6 +41,27 @@ function qator(nom: string): HTMLElement {
   const row = screen.getByText(nom).closest('tr');
   if (!row) throw new Error(`${nom} qatori topilmadi`);
   return row;
+}
+
+// Forma testlari uchun: `user-event` har bosishdan oldin element va
+// uning barcha ota-onalari uchun `getComputedStyle` chaqiradi
+// (`pointer-events` tekshiruvi). antd CSS-in-JS bilan bu qimmat:
+// "yangi so'rovnoma" testi 17 s → 11 s. Bu yerda bosiladigan hamma
+// narsa ko'rinadigan oddiy tugma/maydon — tekshiruv hech narsa ushlamaydi.
+const formaUser = () =>
+  userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+// Matn bir martada joylanadi (`user.type` harfma-harf yozadi). antd
+// `TextArea` da har harf to'liq qayta chizish: bitta test ~14 s, CI
+// runner'ida (2 yadro, 51 fayl parallel) 60 s dan ham oshib ketgan.
+// Bu testlar yozish jarayonini emas, yuborilgan tanani tekshiradi.
+async function yoz(
+  user: ReturnType<typeof userEvent.setup>,
+  el: HTMLElement,
+  matn: string,
+) {
+  await user.click(el);
+  await user.paste(matn);
 }
 
 describe('So‘rovnomalar ro‘yxati', () => {
@@ -175,19 +198,19 @@ describe('So‘rovnoma formasi', () => {
         return HttpResponse.json(DETAIL, { status: 201 });
       }),
     );
-    const user = userEvent.setup();
+    const user = formaUser();
     renderApp(<AppRouter />, { route: '/platform/surveys/new' });
 
-    await user.type(await screen.findByLabelText('Nomi'), 'Mijozlar fikri');
+    await yoz(user, await screen.findByLabelText('Nomi'), 'Mijozlar fikri');
     const [savol1] = screen.getAllByLabelText('Savol matni');
-    await user.type(savol1!, 'Nechta maydon?');
+    await yoz(user, savol1!, 'Nechta maydon?');
     const variantlar = screen.getAllByLabelText(/^Variant \d+$/);
-    await user.type(variantlar[0]!, '1');
-    await user.type(variantlar[1]!, '2+');
+    await yoz(user, variantlar[0]!, '1');
+    await yoz(user, variantlar[1]!, '2+');
 
     await user.click(screen.getByRole('button', { name: /Savol qo‘shish/ }));
     const savollar = screen.getAllByLabelText('Savol matni');
-    await user.type(savollar[1]!, 'Taklif');
+    await yoz(user, savollar[1]!, 'Taklif');
     // Ikkinchi savol turini "Matn javob" ga o'zgartirish.
     await user.click(screen.getAllByLabelText('Savol turi')[1]!);
     await user.click(await screen.findByTitle('Matn javob'));
@@ -215,9 +238,6 @@ describe('So‘rovnoma formasi', () => {
           },
         ],
       });
-    // antd `TextArea` ga harfma-harf yozish sekin: alohida ~14 s
-    // (o'lchangan). 15 s chegarada yuklama ozgina oshsa uziladi va
-    // tugamagan `user.type` keyingi testni ham qotiradi.
   });
 
   it('tanlov savolida bo‘sh variant bo‘lsa yubormaydi', async () => {
@@ -228,20 +248,17 @@ describe('So‘rovnoma formasi', () => {
         return HttpResponse.json(DETAIL, { status: 201 });
       }),
     );
-    const user = userEvent.setup();
+    const user = formaUser();
     renderApp(<AppRouter />, { route: '/platform/surveys/new' });
 
-    await user.type(await screen.findByLabelText('Nomi'), 'Mijozlar fikri');
-    await user.type(screen.getByLabelText('Savol matni'), 'Savol');
+    await yoz(user, await screen.findByLabelText('Nomi'), 'Mijozlar fikri');
+    await yoz(user, screen.getByLabelText('Savol matni'), 'Savol');
     await user.click(screen.getByRole('button', { name: 'Saqlash' }));
 
     expect(
       (await screen.findAllByText('Variant matnini kiriting')).length,
     ).toBeGreaterThan(0);
     expect(yuborildi).toBe(false);
-    // antd `TextArea` ga harfma-harf yozish sekin: alohida ~14 s
-    // (o'lchangan). 15 s chegarada yuklama ozgina oshsa uziladi va
-    // tugamagan `user.type` keyingi testni ham qotiradi.
   });
 
   it('↑ tugmasi savollar tartibini almashtiradi', async () => {
@@ -252,7 +269,7 @@ describe('So‘rovnoma formasi', () => {
         return HttpResponse.json(DETAIL);
       }),
     );
-    const user = userEvent.setup();
+    const user = formaUser();
     renderApp(<AppRouter />, { route: '/platform/surveys/s-1/edit' });
     await screen.findByDisplayValue('Taklif');
 
@@ -300,7 +317,7 @@ describe('So‘rovnoma formasi', () => {
         ),
       ),
     );
-    const user = userEvent.setup();
+    const user = formaUser();
     renderApp(<AppRouter />, { route: '/platform/surveys/s-1/edit' });
     await screen.findByDisplayValue('Taklif');
     await user.click(screen.getByRole('button', { name: 'Saqlash' }));

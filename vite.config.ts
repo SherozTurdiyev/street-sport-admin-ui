@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -72,7 +73,11 @@ export default defineConfig({
      *
      * Chegara umumiy vaqtni deyarli o'zgartirmaydi (ish baribir shu),
      * lekin natijani BARQAROR qiladi.
+     *
+     * Yadrolar sonidan oshmaydi (2026-12): GitHub runner'ida 2 yadro,
+     * qattiq `4` bilan ikki fayl doim navbat kutib, har biri ~2 barobar
+     * sekinlashardi va testlar 60 soniyadan oshib yiqilardi.
      */
-    maxWorkers: 4,
+    maxWorkers: Math.max(1, Math.min(4, availableParallelism())),
   },
 });
